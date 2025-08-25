@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>语音转文字</title>
+  <style>
+    #result { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <button id="startBtn">开始录音</button>
+  <button id="stopBtn">停止录音</button>
+  <div id="result"></div>
+
+  <script>
+    let mediaRecorder;
+    const audioChunks = [];
+    const resultDiv = document.getElementById('result');
+
+    // 开始录音
+    document.getElementById('startBtn').addEventListener('click', async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream);
+      
+      mediaRecorder.ondataavailable = (e) => {
+        audioChunks.push(e.data);
+        // 实时分片上传（可选优化）
+        if (audioChunks.length % 10 === 0) {
+          sendAudioChunk(audioChunks.join(''));
+          audioChunks.length = 0;
+        }
+      };
+      
+      mediaRecorder.start();
+      resultDiv.textContent = '正在录音...';
+    });
+
+    // 停止录音并上传
+    document.getElementById('stopBtn').addEventListener('click', async () => {
+      mediaRecorder.stop();
+      const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+      const formData = new FormData();
+      formData.append('audio', audioBlob, 'recording.webm');
+
+      const response = await fetch('https://your-worker-name.workers.dev/transcribe', {
+        method: 'POST',
+        body: formData,
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+        }
+      });
+      
+      const text = await response.text();
+      resultDiv.textContent = text;
+    });
+
+    // 实时分片上传（可选）
+    async function sendAudioChunk(chunk) {
+      const formData = new FormData();
+      formData.append('audio', new Blob([chunk], { type: 'audio/webm' }));
+      await fetch('https://your-worker-name.workers.dev/transcribe', {
+        method: 'POST',
+        body: formData,
+      });
+    }
+  </script>
+</body>
+</html>
